@@ -1,21 +1,22 @@
 # Arvox 👻
 
-**Telefoningga arvoh kirdi.** Bitta Android telefondan ikkinchisini Wi-Fi orqali ko'rish va boshqarish.
+**Telefoningga arvoh kirdi.** Bitta Android telefondan boshqa telefonlaringni bitta Wi-Fi ichida ko'rish va boshqarish.
 
-- Server ham, akkaunt ham yo'q: ikkala telefon bitta Wi-Fi'da (yoki birining hotspot'ida) bo'lsa bas.
-- QR ichida bir martalik kalit bor, butun aloqa AES-GCM bilan shifrlanadi.
+- Server ham, akkaunt ham yo'q: telefonlar bitta Wi-Fi'da (yoki birining hotspot'ida) bo'lsa bas.
+- QR bir marta skanerlanadi, keyin telefonlar o'zi ulanadi.
+- Butun aloqa AES-GCM bilan shifrlanadi, QR kaliti bir martalik.
 - Android 7.0 (API 24) va undan yangi.
 
 ## Ishlatish
 
-1. Ko'rsatiladigan telefonda **Ulashish** ni bos, ekran ulashishga ruxsat ber.
-2. Boshqariladigan bo'lsin desang, Arvox'ni **Maxsus imkoniyatlar** (Accessibility) da yoq.
-3. Ikkinchi telefonda **Boshqarish** ni bosib, QR'ni skanerla.
+1. Ko'rinadigan telefonda **Shu telefonni ulash** ni bos va animatsiyadagidek ruxsat ber.
+2. Boshqaradigan telefonda **Telefon ushlash** ni bosib, QR'ni skanerla.
+3. Dashboard'dagi telefonni bos: u to'liq ekranda ochiladi. Asboblar suzuvchi ⋯ doirada.
 
-Ekran ulashilayotganda bildirishnoma doim ko'rinib turadi, **To'xtatish** bilan istalgan payt uziladi.
+Kimdir ekranni ko'rayotganda bildirishnoma va chetda kichkina arvoh ko'rinib turadi. Bildirishnomadagi **O'chirish** hammani uzadi.
 
 ## APK
 
-Har `main` push'dan keyin GitHub Actions testlardan o'tgan APK'ni **Releases** ga qo'yadi.
+Release'lar chiqa boshlagach, oxirgi versiya doim shu yerda: `https://github.com/qos1mov/arvox/releases/latest/download/arvox.apk`
 
-`signing/test.p12.b64` faqat sinov imzosi. Repo'ni ochiq qilishdan oldin uni maxfiy kalitga almashtirish kerak.
+Release imzosi GitHub secret'lardan olinadi: `ARVOX_KEY_B64` (PKCS12, base64, alias `arvox`) va `ARVOX_KEY_PASSWORD`. Kalit repo'ga qo'yilmaydi. Kalit yo'qolsa, o'rnatilgan ilovalar yangilana olmaydi, shuning uchun nusxasini saqla.

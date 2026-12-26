@@ -20,11 +20,14 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -42,6 +45,11 @@ import uz.qos1mov.arvox.tr
 /** Shu telefonni boshqalarga ochadigan server. Faqat juftlashgan telefonlar kira oladi. */
 object Host {
     const val PORT = 47655
+    const val PORTS = 4
+
+    /** Wi-Fi ichidagi "kim bor?" savoli va javobi. Javobda faqat port bor, nom yoki kalit yo'q. */
+    const val ASK = "arvox?"
+    const val HERE = "arvox!"
     const val ALERT_CHANNEL = "alert"
     const val QUIET_CHANNEL = "quiet"
     private const val MAX_CONNECTIONS = 16
@@ -60,6 +68,7 @@ object Host {
     private var ringtone: Ringtone? = null
 
     @Volatile private var server: ServerSocket? = null
+    private var beacon: DatagramSocket? = null
 
     @Synchronized
     fun start(context: Context) {
@@ -68,6 +77,9 @@ object Host {
         val socket = bind() ?: return
         server = socket
         thread(name = "arvox-accept") { accept(socket) }
+        beacon = runCatching { DatagramSocket(PORT) }.getOrNull()?.also { udp ->
+            thread(name = "arvox-beacon") { answer(udp, socket.localPort) }
+        }
         refresh()
     }
 
@@ -75,6 +87,8 @@ object Host {
     fun stop() {
         runCatching { server?.close() }
         server = null
+        beacon?.close()
+        beacon = null
         pairing.value = null
         sessions.forEach { it.channel.close() }
         if (::app.isInitialized) notifications().cancel(NOTE_STATUS)
@@ -101,7 +115,7 @@ object Host {
     }
 
     private fun bind(): ServerSocket? {
-        for (port in PORT..PORT + 3) {
+        for (port in PORT until PORT + PORTS) {
             val socket = ServerSocket()
             try {
                 socket.reuseAddress = true
@@ -112,6 +126,22 @@ object Host {
             }
         }
         return null
+    }
+
+    private fun answer(udp: DatagramSocket, port: Int) {
+        val reply = (HERE + port).toByteArray()
+        val packet = DatagramPacket(ByteArray(64), 64)
+        while (!udp.isClosed) {
+            try {
+                packet.length = 64
+                udp.receive(packet)
+                if (String(packet.data, 0, packet.length) == ASK) {
+                    udp.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+                }
+            } catch (_: IOException) {
+                if (!udp.isClosed) Thread.sleep(200)
+            }
+        }
     }
 
     private fun accept(server: ServerSocket) {
@@ -142,7 +172,8 @@ object Host {
     }
 
     private class Session(val id: String, val name: String, val channel: SecureChannel) {
-        @Volatile var watching = false
+        /** Hozirgi tomosha belgisi: tez o'chirib-yoqilganda eski oqim yangisiga xalaqit bermaydi. */
+        val watch = AtomicReference<Any?>()
         var streamer: Thread? = null
     }
 
@@ -175,7 +206,7 @@ object Host {
         try {
             while (true) handle(session, channel.receive())
         } finally {
-            session.watching = false
+            session.watch.set(null)
             channel.close()
             sessions -= session
             refresh()
@@ -210,25 +241,29 @@ object Host {
     }
 
     private fun watch(session: Session, on: Boolean) {
-        if (session.watching == on) return
-        session.watching = on
-        if (!on) return
+        if (!on) {
+            session.watch.set(null)
+            return
+        }
+        val token = Any()
+        if (!session.watch.compareAndSet(null, token)) return
         wake()
         val previous = session.streamer
         session.streamer = thread(name = "arvox-stream") {
             previous?.join()
+            if (session.watch.get() !== token) return@thread
             val lock = wifiLock()
             runCatching { lock.acquire() }
             watcher.value = session.name
             refresh()
             try {
-                Screen.stream(app, session.channel) { session.watching }
+                Screen.stream(app, session.channel) { session.watch.get() === token }
             } catch (_: IOException) {
                 session.channel.close()
             } finally {
-                session.watching = false
+                session.watch.compareAndSet(token, null)
                 runCatching { lock.release() }
-                if (sessions.none { it.watching }) watcher.value = null
+                if (sessions.none { it.watch.get() != null }) watcher.value = null
                 refresh()
             }
         }

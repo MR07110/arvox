@@ -4,10 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import java.io.IOException
+import java.net.ConnectException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.concurrent.Executors
@@ -136,11 +141,11 @@ class Link(context: Context, val peer: Peer) {
         val saved = Store.devices.value.firstOrNull { it.id == peer.id } ?: peer
         val known = if (saved.host.isBlank()) null else tryHost(saved.host, saved.port)
         if (known != null || closed) return known
-        for (host in Lan.find(app)) {
+        for ((host, port) in Lan.spots(app)) {
             if (closed) return null
-            val found = tryHost(host, Host.PORT) ?: continue
+            val found = tryHost(host, port) ?: continue
             // Router boshqa IP bergan: keyingi safar darrov topiladi.
-            if (Store.devices.value.any { it.id == peer.id }) Store.saveDevice(saved.copy(host = host, port = Host.PORT))
+            if (Store.devices.value.any { it.id == peer.id }) Store.saveDevice(saved.copy(host = host, port = port))
             return found
         }
         return null
@@ -203,20 +208,28 @@ class Link(context: Context, val peer: Peer) {
     }
 }
 
+data class Spot(val host: String, val port: Int)
+
 /** Shu Wi-Fi ichidagi ulanishlar. */
 object Lan {
-    private var cache: List<String> = emptyList()
-    private var cachedAt = -60_000L
+    private const val ASK_EVERY = 2_000L
+    private const val SCAN_EVERY = 15_000L
+    private var asked: List<Spot> = emptyList()
+    private var askedAt = -ASK_EVERY
+    private var scanned: List<Spot> = emptyList()
+    private var scannedAt = -SCAN_EVERY
 
-    /** Wi-Fi'da internet bo'lmasa, Android mobil tarmoqni tanlaydi; shuning uchun avval aynan Wi-Fi sinaladi. */
     @Suppress("DEPRECATION")
-    private fun factories(context: Context): List<SocketFactory> {
+    private fun wifi(context: Context): Network? {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val wifi = manager.allNetworks.firstOrNull {
+        return manager.allNetworks.firstOrNull {
             manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }
-        return listOfNotNull(wifi?.socketFactory, SocketFactory.getDefault())
     }
+
+    /** Wi-Fi'da internet bo'lmasa, Android mobil tarmoqni tanlaydi; shuning uchun avval aynan Wi-Fi sinaladi. */
+    private fun factories(context: Context): List<SocketFactory> =
+        listOfNotNull(wifi(context)?.socketFactory, SocketFactory.getDefault())
 
     fun open(context: Context, host: String, port: Int, id: String, key: ByteArray): SecureChannel {
         var error: IOException? = null
@@ -237,36 +250,93 @@ object Lan {
         throw error ?: IOException("No network")
     }
 
-    /** Tarmoqda Arvox porti ochiq manzillar. Natija 10 soniya eslab qolinadi. */
-    @Synchronized
-    fun find(context: Context): List<String> {
-        if (SystemClock.elapsedRealtime() - cachedAt < 10_000) return cache
+    /** Arvox bor joylar: avval tez savol (UDP), topilmasa sekinroq to'liq qidiruv (TCP). */
+    fun spots(context: Context): Sequence<Spot> = sequence {
+        val quick = ask(context)
+        yieldAll(quick)
+        yieldAll(scan(context) - quick.toSet())
+    }
+
+    private fun neighbours(): List<String> {
         val mine = LocalNet.addresses()
-        val targets = mine.flatMap { own -> (1..254).map { own.substringBeforeLast('.') + "." + it } }.distinct() - mine.toSet()
-        val found = Collections.synchronizedList(mutableListOf<String>())
-        val network = factories(context)
-        val pool = Executors.newFixedThreadPool(48)
-        targets.forEach { host ->
-            pool.execute {
-                for (factory in network) {
-                    try {
-                        factory.createSocket().use { it.connect(InetSocketAddress(host, Host.PORT), 400) }
-                        found += host
-                        break
-                    } catch (_: IOException) {
+        return mine.flatMap { own -> (1..254).map { own.substringBeforeLast('.') + "." + it } }.distinct() - mine.toSet()
+    }
+
+    /** Hammadan birdan "kim bor?" deb so'raydi, javob odatda bir soniyaga yetmay keladi. */
+    @Synchronized
+    private fun ask(context: Context): List<Spot> {
+        if (SystemClock.elapsedRealtime() - askedAt < ASK_EVERY) return asked
+        val found = linkedSetOf<Spot>()
+        val targets = LocalNet.broadcasts() + neighbours()
+        for (network in listOf(wifi(context), null).distinct()) {
+            try {
+                DatagramSocket().use { udp ->
+                    network?.bindSocket(udp)
+                    udp.broadcast = true
+                    udp.soTimeout = 100
+                    val question = Host.ASK.toByteArray()
+                    val reply = DatagramPacket(ByteArray(64), 64)
+                    repeat(2) {
+                        for (target in targets) {
+                            runCatching { udp.send(DatagramPacket(question, question.size, InetSocketAddress(target, Host.PORT))) }
+                        }
+                        val end = SystemClock.elapsedRealtime() + 350
+                        while (SystemClock.elapsedRealtime() < end) {
+                            reply.length = 64
+                            try {
+                                udp.receive(reply)
+                            } catch (_: SocketTimeoutException) {
+                                continue
+                            }
+                            val text = String(reply.data, 0, reply.length)
+                            val port = text.removePrefix(Host.HERE).toIntOrNull()
+                            val host = reply.address.hostAddress
+                            if (text.startsWith(Host.HERE) && port != null && port in 1..65535 && host != null) found += Spot(host, port)
+                        }
                     }
                 }
+            } catch (_: IOException) {
+                // Bu tarmoqda UDP yopiq: TCP qidiruvi qoladi.
             }
+            if (found.isNotEmpty()) break
         }
+        asked = found.toList()
+        askedAt = SystemClock.elapsedRealtime()
+        return asked
+    }
+
+    @Synchronized
+    private fun scan(context: Context): List<Spot> {
+        if (SystemClock.elapsedRealtime() - scannedAt < SCAN_EVERY) return scanned
+        val found = Collections.synchronizedList(mutableListOf<Spot>())
+        val network = factories(context)
+        val pool = Executors.newFixedThreadPool(48)
+        neighbours().forEach { host -> pool.execute { probe(network, host)?.let { found += it } } }
         pool.shutdown()
         try {
             pool.awaitTermination(20, TimeUnit.SECONDS)
         } finally {
             pool.shutdownNow()
         }
-        cache = found.toList()
-        cachedAt = SystemClock.elapsedRealtime()
-        return cache
+        scanned = synchronized(found) { found.toList() }
+        scannedAt = SystemClock.elapsedRealtime()
+        return scanned
+    }
+
+    private fun probe(network: List<SocketFactory>, host: String): Spot? {
+        for (factory in network) {
+            for (port in Host.PORT until Host.PORT + Host.PORTS) {
+                try {
+                    factory.createSocket().use { it.connect(InetSocketAddress(host, port), 400) }
+                    return Spot(host, port)
+                } catch (_: ConnectException) {
+                    // Telefon bor, lekin bu port yopiq: zaxira portlarni ham ko'ramiz.
+                } catch (_: IOException) {
+                    break
+                }
+            }
+        }
+        return null
     }
 }
 
@@ -299,12 +369,14 @@ object Fleet {
 
     /** QR bo'yicha birinchi ulanish. Doimiy kalit shu yerda olinadi. Fon oqimida chaqiriladi. */
     fun pair(context: Context, pairing: Pairing): Peer? {
-        for (host in pairing.hosts) {
+        // Avval QR'dagi manzillar, keyin Wi-Fi ichidan topilganlar.
+        val spots = pairing.hosts.asSequence().map { Spot(it, pairing.port) } + Lan.spots(context)
+        for ((host, port) in spots) {
             try {
-                Lan.open(context, host, pairing.port, SecureChannel.PAIR_ID, pairing.key).use { channel ->
+                Lan.open(context, host, port, SecureChannel.PAIR_ID, pairing.key).use { channel ->
                     channel.send(Msg.HELLO, JSONObject().put("id", Store.myId).put("name", Store.myName).toString())
                     val answer = JSONObject(channel.receive().text())
-                    val peer = Peer(answer.getString("id"), answer.getString("name"), answer.getString("key"), host, pairing.port)
+                    val peer = Peer(answer.getString("id"), answer.getString("name"), answer.getString("key"), host, port)
                     Store.saveDevice(peer)
                     sync(context)
                     return peer
