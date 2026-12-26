@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,6 +60,8 @@ fun Guide(kind: String, modifier: Modifier = Modifier) {
         factory = { context ->
             try {
                 WebView(context).apply {
+                    // Busiz WebView sahifa balandligini 0 deb hisoblaydi va hech narsa ko'rinmaydi.
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     loadUrl("file:///android_asset/guide.html#" + guideOptions(context, kind))

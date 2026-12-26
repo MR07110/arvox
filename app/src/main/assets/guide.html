@@ -11,7 +11,7 @@ body{display:flex;align-items:center;justify-content:center}
 :root{--bg:#f6f6f8;--card:#fff;--fg:#17181b;--sub:#777b83;--line:#e4e5e9;--accent:#0b57d0;--r:20px}
 .dark{--bg:#101114;--card:#1e2025;--fg:#f1f2f4;--sub:#9a9ea7;--line:#2c2f36}
 .xiaomi{--accent:#1a82ff;--r:16px}.samsung{--accent:#2f6df6;--r:24px}.old{--r:0px;--accent:#00796b}
-.page{position:absolute;inset:0;padding:30px 12px 12px;background:var(--bg);transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.page{position:absolute;top:0;right:0;bottom:0;left:0;padding:30px 12px 12px;background:var(--bg);transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .3s}
 .page.in{transform:translateX(100%)}.page.out{transform:translateX(-28%);opacity:.4}
 .bar{position:absolute;top:7px;left:20px;right:20px;display:flex;justify-content:space-between;font-size:10px;z-index:3;opacity:.7}
 h1{font-size:21px;font-weight:600;padding:12px 8px 14px;display:flex;justify-content:space-between;align-items:center}
@@ -28,8 +28,8 @@ h1{font-size:21px;font-weight:600;padding:12px 8px 14px;display:flex;justify-con
 .sw:after{content:"";position:absolute;width:17px;height:17px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .25s}
 .sw.on{background:var(--accent)}.sw.on:after{left:20px}
 .dots{font-size:22px;line-height:20px;padding:4px 10px}
-.menu{position:absolute;right:12px;top:44px;background:var(--card);border-radius:14px;box-shadow:0 8px 28px #0006;padding:13px 16px;font-size:13px;z-index:4;animation:pop .22s}
-.shade{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end;padding:10px;z-index:4;animation:fade .25s}
+.menu{position:absolute;right:12px;top:44px;background:var(--card);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.4);padding:13px 16px;font-size:13px;z-index:4;animation:pop .22s}
+.shade{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;padding:10px;z-index:4;animation:fade .25s}
 .stock .shade{align-items:center}
 .dlg{background:var(--card);border-radius:24px;padding:18px;width:100%;font-size:12.5px;line-height:1.4;animation:pop .25s}
 .old .dlg{border-radius:3px}
@@ -45,11 +45,11 @@ h1{font-size:21px;font-weight:600;padding:12px 8px 14px;display:flex;justify-con
 .box{width:17px;height:17px;border-radius:50%;border:2px solid var(--sub);flex:none}.box.on{background:var(--accent);border-color:var(--accent)}
 .glow{box-shadow:0 0 0 3px #b6ff3c,0 0 0 5px #0a0b0d;position:relative;z-index:2;animation:glow 1s infinite alternate}
 .row.glow{border-radius:var(--r);animation:glowin 1s infinite alternate}
-#finger{position:absolute;width:34px;height:34px;margin:-17px;border-radius:50%;background:#b6ff3ccc;border:3px solid #0a0b0d;left:135px;top:380px;z-index:9;transition:left .75s cubic-bezier(.4,0,.2,1),top .75s cubic-bezier(.4,0,.2,1),transform .14s}
+#finger{position:absolute;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgba(182,255,60,.8);border:3px solid #0a0b0d;left:135px;top:380px;z-index:9;transition:left .75s cubic-bezier(.4,0,.2,1),top .75s cubic-bezier(.4,0,.2,1),transform .14s}
 #finger.tap{transform:scale(.6)}
-#finger:after{content:"";position:absolute;inset:-3px;border-radius:50%;border:3px solid #b6ff3c;opacity:0}
+#finger:after{content:"";position:absolute;top:-3px;right:-3px;bottom:-3px;left:-3px;border-radius:50%;border:3px solid #b6ff3c;opacity:0}
 #finger.tap:after{animation:ring .5s}
-.done{position:absolute;inset:0;z-index:8;background:#b6ff3c;color:#0a0b0d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:21px;font-weight:800;animation:fade .3s;text-align:center;padding:20px}
+.done{position:absolute;top:0;right:0;bottom:0;left:0;z-index:8;background:#b6ff3c;color:#0a0b0d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:21px;font-weight:800;animation:fade .3s;text-align:center;padding:20px}
 .done span{font-size:64px;animation:hop .6s infinite alternate}
 @keyframes ring{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(2.6)}}
 @keyframes pop{from{opacity:0;transform:scale(.92)}}
@@ -111,7 +111,7 @@ function show(){
   },450);
 }
 function next(){i=(i+1)%S.length;if(i===0){pages.innerHTML='';cur=null}show()}
-function fit(){phone.style.transform='scale('+Math.min(innerHeight/438,innerWidth/278)+')'}
+function fit(){if(innerHeight&&innerWidth)phone.style.transform='scale('+Math.min(innerHeight/438,innerWidth/278)+')'}
 window.addEventListener('resize',fit);fit();show();
 </script>
 </body>
