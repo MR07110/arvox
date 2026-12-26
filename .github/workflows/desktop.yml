@@ -54,6 +54,7 @@ jobs:
         with:
           name: arvox-desktop-${{ matrix.os }}
           path: |
+            desktop/build/compose/binaries/main/**/*.AppImage
             desktop/build/compose/binaries/main/**/*.deb
             desktop/build/compose/binaries/main/**/*.dmg
             desktop/build/compose/binaries/main/**/*.msi
@@ -74,6 +75,7 @@ jobs:
         with:
           tag_name: ${{ steps.latest_release.outputs.tag }}
           files: |
+            desktop/build/compose/binaries/main/**/*.AppImage
             desktop/build/compose/binaries/main/**/*.deb
             desktop/build/compose/binaries/main/**/*.dmg
             desktop/build/compose/binaries/main/**/*.msi
