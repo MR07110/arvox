@@ -44,6 +44,7 @@ h1{font-size:21px;font-weight:600;padding:12px 8px 14px;display:flex;justify-con
 .check{display:flex;gap:8px;align-items:center;margin-top:11px;color:var(--fg)}
 .box{width:17px;height:17px;border-radius:50%;border:2px solid var(--sub);flex:none}.box.on{background:var(--accent);border-color:var(--accent)}
 .glow{box-shadow:0 0 0 3px #b6ff3c,0 0 0 5px #0a0b0d;position:relative;z-index:2;animation:glow 1s infinite alternate}
+.row.glow{border-radius:var(--r);animation:glowin 1s infinite alternate}
 #finger{position:absolute;width:34px;height:34px;margin:-17px;border-radius:50%;background:#b6ff3ccc;border:3px solid #0a0b0d;left:135px;top:380px;z-index:9;transition:left .75s cubic-bezier(.4,0,.2,1),top .75s cubic-bezier(.4,0,.2,1),transform .14s}
 #finger.tap{transform:scale(.6)}
 #finger:after{content:"";position:absolute;inset:-3px;border-radius:50%;border:3px solid #b6ff3c;opacity:0}
@@ -54,6 +55,7 @@ h1{font-size:21px;font-weight:600;padding:12px 8px 14px;display:flex;justify-con
 @keyframes pop{from{opacity:0;transform:scale(.92)}}
 @keyframes fade{from{opacity:0}}
 @keyframes glow{to{box-shadow:0 0 0 5px #b6ff3c,0 0 0 7px #0a0b0d}}
+@keyframes glowin{from{box-shadow:inset 0 0 0 2px #0a0b0d,inset 0 0 0 5px #b6ff3c}to{box-shadow:inset 0 0 0 2px #0a0b0d,inset 0 0 0 8px #b6ff3c}}
 @keyframes hop{from{transform:translateY(6px)}to{transform:translateY(-12px) rotate(6deg)}}
 </style>
 </head>
