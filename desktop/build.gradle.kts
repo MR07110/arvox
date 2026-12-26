@@ -7,12 +7,6 @@ plugins {
 group = "uz.arvox"
 version = "1.0.3"
 
-repositories {
-    mavenCentral()
-    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-    google()
-}
-
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
