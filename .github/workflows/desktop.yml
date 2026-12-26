@@ -1,4 +1,4 @@
-name: Desktop Build (Linux, macOS, Windows)
+name: Desktop Build & Release (Linux, macOS, Windows)
 
 on:
   workflow_dispatch:
@@ -7,6 +7,9 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -36,9 +39,35 @@ jobs:
         working-directory: desktop
         run: gradle packageDistributionForCurrentOS --no-daemon
 
-      - name: Upload desktop installers
+      - name: Upload desktop installers as artifact
         uses: actions/upload-artifact@v4
         with:
           name: arvox-desktop-${{ matrix.os }}
-          path: desktop/build/compose/binaries/main/**/*
+          path: |
+            desktop/build/compose/binaries/main/**/*.deb
+            desktop/build/compose/binaries/main/**/*.dmg
+            desktop/build/compose/binaries/main/**/*.msi
+            desktop/build/compose/binaries/main/**/*.exe
           if-no-files-found: warn
+
+      - name: Get latest release tag
+        id: latest_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || echo "v1.0.3")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Attach desktop installer to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.latest_release.outputs.tag }}
+          files: |
+            desktop/build/compose/binaries/main/**/*.deb
+            desktop/build/compose/binaries/main/**/*.dmg
+            desktop/build/compose/binaries/main/**/*.msi
+            desktop/build/compose/binaries/main/**/*.exe
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
