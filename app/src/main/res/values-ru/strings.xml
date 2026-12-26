@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_description">Позволяет телефонам, связанным через QR, видеть этот телефон и управлять им в одной сети Wi-Fi. Отключить можно в любой момент.</string>
+</resources>

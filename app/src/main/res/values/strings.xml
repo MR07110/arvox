@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_description">Lets the phones you paired by QR see and control this phone over the same Wi-Fi. You can turn it off at any time.</string>
+</resources>
