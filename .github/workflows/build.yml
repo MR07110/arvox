@@ -1,0 +1,143 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key
+        id: key
+        env:
+          KEY_B64: ${{ secrets.ARVOX_KEY_B64 }}
+          KEY_PASSWORD: ${{ secrets.ARVOX_KEY_PASSWORD || 'arvox-release' }}
+        run: |
+          mkdir -p log
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/arvox.p12"
+            echo "ARVOX_KEY_FILE=$RUNNER_TEMP/arvox.p12" >> "$GITHUB_ENV"
+            echo "ARVOX_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test, lint and build
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assembleRelease \
+            -ParvoxVersionCode=${{ github.run_number }} --continue --no-daemon 2>&1 | tee log/build.txt
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p apk
+          find app/build/outputs/apk -name '*.apk' -exec cp {} apk/ \; || true
+          cp app/build/reports/lint-results-debug.txt log/ 2>/dev/null || true
+          cp app/build/intermediates/lint_intermediate_text_report/debug/*/*.txt log/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-build
+          path: log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: apk
+          if-no-files-found: error
+
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 30, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ci/e2e.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-api${{ matrix.api }}
+          path: log
+
+  publish:
+    needs: [build, device]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Prepare
+        run: |
+          mkdir -p out && cd out
+          {
+            echo "run: ${{ github.run_number }}"
+            echo "commit: ${{ github.sha }}"
+            echo "build: ${{ needs.build.result }}"
+            echo "device: ${{ needs.device.result }}"
+            echo "signed: ${{ needs.build.outputs.signed }}"
+          } > status.txt
+          if [ -f apk/app-release.apk ]; then
+            mv apk/app-release.apk arvox.apk
+            sum=$(sha256sum arvox.apk | cut -d' ' -f1)
+            printf '{"code":%s,"name":"1.0.%s","sha256":"%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" "$sum" > version.json
+          fi
+          rm -rf apk
+          cat status.txt
+      - name: Save report to the ci-log branch
+        run: |
+          cd out
+          git init -q -b ci-log
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-log
+      - name: Release
+        if: needs.build.result == 'success' && needs.device.result == 'success' && needs.build.outputs.signed == 'true'
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" out/arvox.apk out/version.json \
+            --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "Arvox 1.0.${{ github.run_number }}" --latest --generate-notes
