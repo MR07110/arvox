@@ -3,6 +3,11 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+      - '*.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
