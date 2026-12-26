@@ -9,21 +9,22 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import kotlinx.coroutines.launch
@@ -35,6 +36,10 @@ private const val BODY =
 private const val FACE =
     "M40,46 C40,37.5 45.5,32.5 54,32.5 C62.5,32.5 68,37.5 68,46 L68,64 C68,67 66,69 63,69 L45,69 C42,69 40,67 40,64 Z"
 
+/** Shakllar chizilgan maydonning chap-yuqori burchagi. */
+private const val LEFT = 32f
+private const val TOP = 23f
+
 /** Arvoh: suzadi, atrofga qaraydi, ko'z qisadi; [asleep] bo'lsa uxlaydi. Bosilsa sakraydi. */
 @Composable
 fun Ghost(
@@ -45,8 +50,6 @@ fun Ghost(
     asleep: Boolean = false,
     onPoke: (() -> Unit)? = null,
 ) {
-    val bodyPath = remember { PathParser().parsePathString(BODY).toPath() }
-    val facePath = remember { PathParser().parsePathString(FACE).toPath() }
     val life = rememberInfiniteTransition(label = "ghost")
     val float by life.animateFloat(
         -1f,
@@ -96,7 +99,7 @@ fun Ghost(
             }
         }
     }
-    Canvas(
+    Spacer(
         modifier
             .aspectRatio(44f / 64f)
             .graphicsLayer {
@@ -104,25 +107,32 @@ fun Ghost(
                 rotationZ = float * 1.6f + jump.value * 9f
                 scaleY = 1f + jump.value * 0.09f
             }
-            .then(poke),
-    ) {
-        val unit = size.width / 44f
-        withTransform({
-            scale(unit, unit, Offset.Zero)
-            translate(-32f, -23f)
-        }) {
-            drawPath(bodyPath, body)
-            drawPath(facePath, face)
-            for ((x, tilt) in listOf(45.6f to -8f, 57f to 8f)) {
-                if (asleep) {
-                    drawRoundRect(eyes, Offset(x - 0.6f, 52f), Size(6.6f, 1.8f), CornerRadius(1f))
-                } else {
-                    val h = 11f * open * (1f + jump.value.coerceAtLeast(0f) * 0.5f)
-                    rotate(tilt, Offset(x + 2.7f + look, 50.5f)) {
-                        drawRoundRect(eyes, Offset(x + look, 50.5f - h / 2), Size(5.4f, h), CornerRadius(2.7f))
+            .then(poke)
+            .drawWithCache {
+                // Shakl oldindan haqiqiy o'lchamga keltiriladi: Android 7 kattalashtirilgan shaklni xira chizadi.
+                val unit = size.width / 44f
+                val fit = Matrix().apply {
+                    scale(unit, unit)
+                    translate(-LEFT, -TOP)
+                }
+                fun shape(data: String) = PathParser().parsePathString(data).toPath().apply { transform(fit) }
+                val bodyPath = shape(BODY)
+                val facePath = shape(FACE)
+                fun at(x: Float, y: Float) = Offset((x - LEFT) * unit, (y - TOP) * unit)
+                onDrawBehind {
+                    drawPath(bodyPath, body)
+                    drawPath(facePath, face)
+                    for ((x, tilt) in listOf(45.6f to -8f, 57f to 8f)) {
+                        if (asleep) {
+                            drawRoundRect(eyes, at(x - 0.6f, 52f), Size(6.6f * unit, 1.8f * unit), CornerRadius(unit))
+                        } else {
+                            val h = 11f * open * (1f + jump.value.coerceAtLeast(0f) * 0.5f)
+                            rotate(tilt, at(x + 2.7f + look, 50.5f)) {
+                                drawRoundRect(eyes, at(x + look, 50.5f - h / 2), Size(5.4f * unit, h * unit), CornerRadius(2.7f * unit))
+                            }
+                        }
                     }
                 }
-            }
-        }
-    }
+            },
+    )
 }
